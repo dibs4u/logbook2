@@ -63,7 +63,7 @@ jobs:
       - name: Name the APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/*.apk "out/Medhanta-LEAD-v1.2-build${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/*.apk "out/Medhanta-LEAD-v1.3-build${{ github.run_number }}.apk"
           ls -la out
 
       - name: Upload APK artifact
@@ -76,7 +76,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.${{ github.run_number }}
-          name: Medhanta LEAD v1.2 (build ${{ github.run_number }})
+          tag_name: v1.3.${{ github.run_number }}
+          name: Medhanta LEAD v1.3 (build ${{ github.run_number }})
           body: Release APK for testing. Install the attached .apk on your Android device.
           files: out/*.apk

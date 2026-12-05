@@ -54,6 +54,14 @@ object Repo {
         Net.postJson(Config.MEDHANTA, "/api/equipment/$equipmentId/entries", body.toString())
     }
 
+    /** Which data keys / values the portal stores per logbook type (learned from the DB). */
+    suspend fun activitySchema(): Map<String, TypeSchema> =
+        parseSchema(JSONObject(Net.backendGet("/activity-schema")))
+
+    /** Pick-lists (batches, products, rooms, people) for one equipment. */
+    suspend fun lookups(equipmentId: Long): Lookups =
+        Lookups.from(JSONObject(Net.backendGet("/lookups?equipment_id=$equipmentId")))
+
     /** Voice -> English text via our backend + Sarvam. */
     suspend fun transcribe(wav: ByteArray): String {
         val o = JSONObject(Net.postVoice(wav))

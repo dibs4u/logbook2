@@ -73,6 +73,13 @@ object Net {
         exec(b.build())
     }
 
+    /** GET from our backend (adds the Bearer JWT). */
+    suspend fun backendGet(path: String): String = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(Config.BACKEND + path).header("Accept", "application/json").get()
+        jwt?.let { b.header("Authorization", "Bearer $it") }
+        exec(b.build())
+    }
+
     /** POST JSON to our backend (adds the Bearer JWT when we have one). */
     suspend fun backendPost(path: String, json: String): String = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(Config.BACKEND + path)

@@ -23,7 +23,7 @@ import com.medhanta.lead.ui.components.*
 import com.medhanta.lead.ui.theme.*
 
 @Composable
-fun DetailScreen(vm: AppViewModel, id: Long, onNewLog: () -> Unit, onVoice: () -> Unit, onBack: () -> Unit) {
+fun DetailScreen(vm: AppViewModel, id: Long, onNewLog: () -> Unit, onBack: () -> Unit) {
     val eq = remember(id, vm.list.value.equipment) {
         vm.selected?.takeIf { it.id == id } ?: vm.list.value.equipment.firstOrNull { it.id == id }
     }
@@ -44,11 +44,8 @@ fun DetailScreen(vm: AppViewModel, id: Long, onNewLog: () -> Unit, onVoice: () -
         bottomBar = {
             Surface(shadowElevation = 8.dp) {
                 Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onVoice, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(14.dp)) {
-                        Icon(Icons.Default.Mic, null); Spacer(Modifier.width(8.dp)); Text("Voice log")
-                    }
-                    Button(onClick = onNewLog, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(14.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.NoteAdd, null); Spacer(Modifier.width(8.dp)); Text("New log")
+                    Button(onClick = onNewLog, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.NoteAdd, null); Spacer(Modifier.width(8.dp)); Text("New log entry")
                     }
                 }
             }

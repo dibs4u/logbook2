@@ -61,7 +61,7 @@ fun ProfileScreen(vm: AppViewModel, onBack: () -> Unit, onLoggedOut: () -> Unit)
             ) {
                 Icon(Icons.AutoMirrored.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
             }
-            Text("Medhanta LEAD · v1.0", color = Muted, fontSize = 12.sp)
+            Text("Medhanta LEAD · v${com.medhanta.lead.BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp)
         }
     }
 }

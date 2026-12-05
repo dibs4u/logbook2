@@ -33,6 +33,7 @@ class AppViewModel : ViewModel() {
     var selected: Equipment? = null
     var pendingVoiceText: String? = null   // handed from the voice screen to the log form
     var lastSaved: SavedLog? = null
+    var schema: Map<String, TypeSchema>? = null   // cached per app session
 
     private val _list = MutableStateFlow(ListUiState())
     val list: StateFlow<ListUiState> = _list
@@ -41,7 +42,7 @@ class AppViewModel : ViewModel() {
     fun setMe(m: Me) { me = m }
 
     fun logout() {
-        me = null; types = emptyList(); selected = null; pendingVoiceText = null
+        me = null; types = emptyList(); schema = null; selected = null; pendingVoiceText = null
         com.medhanta.lead.net.Net.jwt = null
         android.webkit.CookieManager.getInstance().removeAllCookies(null)
         android.webkit.CookieManager.getInstance().flush()

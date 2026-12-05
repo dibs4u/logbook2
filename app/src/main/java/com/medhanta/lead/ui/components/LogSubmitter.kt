@@ -5,7 +5,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.medhanta.lead.data.Creds
 import com.medhanta.lead.data.Repo
-import com.medhanta.lead.data.TEXT_KEYS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -19,6 +18,7 @@ class LogSubmitter(private val scope: CoroutineScope, private val ctx: Context) 
     var status by mutableStateOf<String?>(null); private set
     var error by mutableStateOf<String?>(null)
     var needsLateReason by mutableStateOf(false); private set
+    var needsDelayReason by mutableStateOf(false); private set
     var signing by mutableStateOf(false); private set
     var manualSign by mutableStateOf(false); private set
 
@@ -30,21 +30,10 @@ class LogSubmitter(private val scope: CoroutineScope, private val ctx: Context) 
         if (busy) return
         this.equipmentId = equipmentId; this.onSaved = onSaved
         error = null; busy = true; status = "Checking…"
-        var base = JSONObject(body.toString())
+        val base = JSONObject(body.toString())
         scope.launch {
             try {
-                try {
-                    Repo.submitEntry(equipmentId, JSONObject(base.toString()).put("check", true))
-                } catch (first: Exception) {
-                    // If the portal rejects the extra text keys, retry with "remarks" only.
-                    val m = first.message ?: ""
-                    if (m.contains("late", ignoreCase = true)) throw first
-                    val slim = JSONObject(base.toString())
-                    val d = slim.optJSONObject("data") ?: throw first
-                    TEXT_KEYS.drop(1).forEach { d.remove(it) }
-                    Repo.submitEntry(equipmentId, JSONObject(slim.toString()).put("check", true))
-                    base = slim
-                }
+                Repo.submitEntry(equipmentId, JSONObject(base.toString()).put("check", true))
                 pending = base
                 status = "Signing…"
                 if (Creds.user(ctx) != null && Creds.pass(ctx) != null) signing = true else manualSign = true
@@ -52,6 +41,7 @@ class LogSubmitter(private val scope: CoroutineScope, private val ctx: Context) 
                 reset()
                 val msg = e.message ?: "Could not save the log."
                 if (msg.contains("late", ignoreCase = true)) needsLateReason = true
+                if (msg.contains("delay", ignoreCase = true)) needsDelayReason = true
                 error = msg
             }
         }

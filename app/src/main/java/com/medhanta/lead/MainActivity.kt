@@ -59,18 +59,11 @@ fun AppNav() {
             val id = e.arguments!!.getLong("id")
             DetailScreen(vm, id,
                 onNewLog = { nav.navigate("newlog/$id") },
-                onVoice = { nav.navigate("voice/$id") },
                 onBack = { nav.popBackStack() })
         }
         composable("newlog/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e ->
             val id = e.arguments!!.getLong("id")
-            NewLogScreen(vm, id,
-                onDone = { nav.navigate("success") { popUpTo("detail/$id") } },
-                onBack = { nav.popBackStack() })
-        }
-        composable("voice/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e ->
-            val id = e.arguments!!.getLong("id")
-            VoiceLogScreen(vm, id,
+            LogFormScreen(vm, id,
                 onDone = { nav.navigate("success") { popUpTo("detail/$id") } },
                 onBack = { nav.popBackStack() })
         }

@@ -148,11 +148,5 @@ fun JSONObject.optStringList(k: String): List<String> {
 fun JSONArray.objs(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 
 
-/** Free-text keys used by the portal's different log forms. The portal keeps only the
- *  keys its form for that log type knows, so the text is sent under each of them. */
-val TEXT_KEYS = listOf("remarks", "comment", "notes", "description", "workDone")
-
-fun org.json.JSONObject.putLogText(text: String): org.json.JSONObject {
-    TEXT_KEYS.forEach { put(it, text) }
-    return this
-}
+/** Free-text keys used by the portal's log forms, for showing an entry's text. */
+val TEXT_KEYS = listOf("remarks", "notes", "description", "workDone", "comment", "reason")
