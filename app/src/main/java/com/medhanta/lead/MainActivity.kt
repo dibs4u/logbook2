@@ -36,14 +36,19 @@ fun AppNav() {
             })
         }
         composable("login") {
-            LoginScreen(onLoggedIn = {
+            LoginScreen(vm, onLoggedIn = {
                 nav.navigate("list") { popUpTo("login") { inclusive = true } }
             })
         }
         composable("list") {
             EquipmentListScreen(vm,
                 onOpen = { id -> nav.navigate("detail/$id") },
-                onScan = { nav.navigate("scan") })
+                onScan = { nav.navigate("scan") },
+                onProfile = { nav.navigate("profile") })
+        }
+        composable("profile") {
+            ProfileScreen(vm, onBack = { nav.popBackStack() },
+                onLoggedOut = { nav.navigate("login") { popUpTo(0) { inclusive = true } } })
         }
         composable("scan") {
             ScanScreen(vm,
@@ -66,7 +71,7 @@ fun AppNav() {
         composable("voice/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e ->
             val id = e.arguments!!.getLong("id")
             VoiceLogScreen(vm, id,
-                onContinue = { nav.navigate("newlog/$id") },
+                onDone = { nav.navigate("success") { popUpTo("detail/$id") } },
                 onBack = { nav.popBackStack() })
         }
         composable("success") {

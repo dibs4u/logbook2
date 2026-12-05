@@ -25,6 +25,20 @@ class AppViewModel : ViewModel() {
     val list: StateFlow<ListUiState> = _list
 
     fun hasPermission(code: String) = me?.permissions?.contains(code) == true
+    fun setMe(m: Me) { me = m }
+
+    fun logout() {
+        me = null; types = emptyList(); selected = null; pendingVoiceText = null
+        com.medhanta.lead.net.Net.jwt = null
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        android.webkit.CookieManager.getInstance().flush()
+        _list.value = ListUiState()
+    }
+
+    // Log types the app offers for quick recording (remarks/checklist/calibration only).
+    private val supportedKeys = setOf(
+        "general_log", "equipment_cleaning", "area_cleaning", "change_over", "requalification", "calibration"
+    )
 
     fun loadAll() {
         _list.value = _list.value.copy(loading = true, error = null)
@@ -45,7 +59,8 @@ class AppViewModel : ViewModel() {
 
     fun typeFor(key: String): LogbookType? = types.firstOrNull { it.key == key }
 
-    /** Activity types the current user may record for this equipment kind. */
+    /** Activity types the current user may record for this equipment kind (supported subset). */
     fun recordableTypes(kind: String): List<LogbookType> =
-        types.filter { it.mayRecord && it.appliesTo.contains(kind) && it.key != "voice_notes" && it.key != "breakdown_advice" }
+        types.filter { it.mayRecord && it.appliesTo.contains(kind) && it.key in supportedKeys }
+            .sortedBy { if (it.key == "general_log") 0 else 1 }
 }

@@ -5,8 +5,22 @@ import com.medhanta.lead.net.Net
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** All data access. Reads + writes go to Medhanta; voice goes to our backend. */
+/** All data access. Reads + writes go to Medhanta; voice + token login go to our backend. */
 object Repo {
+
+    /** Sign in to our API; stores the JWT (used for the voice endpoint). Throws on bad credentials. */
+    suspend fun loginBackend(user: String, pass: String): Me {
+        val body = JSONObject().put("login", user).put("password", pass).toString()
+        val o = JSONObject(Net.backendPost("/login", body))
+        Net.jwt = o.optString("token")
+        val emp = o.optJSONObject("employee") ?: JSONObject()
+        return Me(
+            id = emp.optLong("id"),
+            username = emp.optString("login"),
+            fullName = emp.optString("name"),
+            permissions = o.optStringList("permissions"),
+        )
+    }
 
     suspend fun me(): Me? {
         val o = JSONObject(Net.get(Config.MEDHANTA, "/api/session"))

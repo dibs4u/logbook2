@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -26,7 +27,7 @@ import com.medhanta.lead.ui.theme.Muted
 import com.medhanta.lead.ui.theme.Surface
 
 @Composable
-fun EquipmentListScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onScan: () -> Unit) {
+fun EquipmentListScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onScan: () -> Unit, onProfile: () -> Unit) {
     val ui by vm.list.collectAsState()
     var query by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf<String?>(null) }
@@ -43,7 +44,13 @@ fun EquipmentListScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onScan: () -> 
 
     Scaffold(
         containerColor = Surface,
-        topBar = { BrandHeader(title = "Equipment & areas") },
+        topBar = {
+            BrandHeader(title = "Equipment & areas") {
+                IconButton(onClick = onProfile) {
+                    Icon(Icons.Default.AccountCircle, "Profile", tint = androidx.compose.ui.graphics.Color.White)
+                }
+            }
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onScan,

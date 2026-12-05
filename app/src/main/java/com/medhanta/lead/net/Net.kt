@@ -35,6 +35,9 @@ class WebViewCookieJar : CookieJar {
 class ApiException(val status: Int, msg: String) : Exception(msg)
 
 object Net {
+    /** JWT from our /api/login, used to authenticate calls to our own backend. */
+    @Volatile var jwt: String? = null
+
     val client: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(WebViewCookieJar())
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -56,20 +59,27 @@ object Net {
         )
     }
 
-    /** Upload a recorded WAV to our backend; forwards the Medhanta cookie for auth. */
+    /** Upload a recorded WAV to our backend (authenticated with our JWT). */
     suspend fun postVoice(bytes: ByteArray): String = withContext(Dispatchers.IO) {
-        val cookie = CookieManager.getInstance().getCookie(Config.MEDHANTA) ?: ""
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart(
                 "audio", "note.wav",
                 bytes.toRequestBody("audio/wav".toMediaType())
             ).build()
-        exec(
-            Request.Builder().url(Config.BACKEND + "/voice/transcribe")
-                .header("Accept", "application/json")
-                .header("X-Medhanta-Cookie", cookie)
-                .post(body).build()
-        )
+        val b = Request.Builder().url(Config.BACKEND + "/voice/transcribe")
+            .header("Accept", "application/json")
+            .post(body)
+        jwt?.let { b.header("Authorization", "Bearer $it") }
+        exec(b.build())
+    }
+
+    /** POST JSON to our backend (adds the Bearer JWT when we have one). */
+    suspend fun backendPost(path: String, json: String): String = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(Config.BACKEND + path)
+            .header("Accept", "application/json")
+            .post(json.toRequestBody(JSON))
+        jwt?.let { b.header("Authorization", "Bearer $it") }
+        exec(b.build())
     }
 
     private fun exec(req: Request): String {
@@ -81,10 +91,14 @@ object Net {
     }
 
     private fun friendly(body: String, code: Int): String {
-        return try {
+        try {
             val o = org.json.JSONObject(body)
-            val e = o.optJSONObject("error")
-            e?.optString("message")?.takeIf { it.isNotBlank() } ?: o.optString("message").ifBlank { "Request failed ($code)" }
-        } catch (_: Exception) { "Request failed ($code)" }
+            o.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }?.let { return it }
+            o.optString("message").takeIf { it.isNotBlank() }?.let { return it }
+            o.optString("error").takeIf { it.isNotBlank() }?.let { return it }
+        } catch (_: Exception) {
+            body.trim().takeIf { it.isNotBlank() && it.length < 200 }?.let { return it }
+        }
+        return "Request failed ($code)"
     }
 }
