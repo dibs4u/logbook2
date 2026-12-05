@@ -21,13 +21,20 @@ import com.medhanta.lead.ui.theme.BrandDeep
 import kotlinx.coroutines.delay
 
 @Composable
-fun SplashScreen(onResult: (Boolean) -> Unit) {
+fun SplashScreen(vm: com.medhanta.lead.AppViewModel, onResult: (Boolean) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val scale = remember { Animatable(0.7f) }
     LaunchedEffect(Unit) {
         scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
     }
     LaunchedEffect(Unit) {
-        val loggedIn = try { Repo.me() != null } catch (_: Exception) { false }
+        val u = com.medhanta.lead.data.Creds.user(ctx)
+        val p = com.medhanta.lead.data.Creds.pass(ctx)
+        val loggedIn = if (u != null && p != null) {
+            try {
+                if (Repo.me() != null) { vm.setMe(Repo.loginBackend(u, p)); true } else false
+            } catch (_: Exception) { false }
+        } else false
         delay(900)
         onResult(loggedIn)
     }

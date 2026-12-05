@@ -3,8 +3,10 @@ name: Build APK
 on:
   push:
     branches: [ main ]
-    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write   # to publish the APK as a GitHub Release
 
 jobs:
   build:
@@ -21,25 +23,60 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: ''   # just cmdline-tools + licenses; AGP fetches platform/build-tools
+          packages: ''
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
 
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+      # Use the repo's release key (secrets) if present; otherwise make a build-time key.
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/release.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Using repository release key."
+          else
+            PW="$(openssl rand -hex 16)"
+            keytool -genkeypair -keystore "$KS" -alias medhanta -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PW" -keypass "$PW" -dname "CN=Medhanta LEAD, O=Medhanta, C=IN"
+            echo "::add-mask::$PW"
+            echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=medhanta" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$PW" >> "$GITHUB_ENV"
+            echo "::warning::No release key secrets set; signed with a one-off build key."
+          fi
+          echo "KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/*.apk "out/Medhanta-LEAD-v1.1-build${{ github.run_number }}.apk"
+          ls -la out
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: medhanta-lead-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: medhanta-lead-release-apk
+          path: out/*.apk
           if-no-files-found: error
 
-      - name: Attach APK to release (on tag)
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/debug/*.apk
+          tag_name: v1.1.${{ github.run_number }}
+          name: Medhanta LEAD v1.1 (build ${{ github.run_number }})
+          body: Release APK for testing. Install the attached .apk on your Android device.
+          files: out/*.apk

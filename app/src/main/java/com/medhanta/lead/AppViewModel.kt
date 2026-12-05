@@ -7,6 +7,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
+/** What the "Log saved" page shows. */
+data class SavedLog(
+    val equipmentId: Long,
+    val code: String,
+    val name: String,
+    val location: String,
+    val activity: String,
+    val text: String,
+    val savedAt: java.time.Instant,
+    val needsVerification: Boolean,
+)
+
 data class ListUiState(
     val loading: Boolean = true,
     val error: String? = null,
@@ -20,6 +32,7 @@ class AppViewModel : ViewModel() {
     var types: List<LogbookType> = emptyList(); private set
     var selected: Equipment? = null
     var pendingVoiceText: String? = null   // handed from the voice screen to the log form
+    var lastSaved: SavedLog? = null
 
     private val _list = MutableStateFlow(ListUiState())
     val list: StateFlow<ListUiState> = _list

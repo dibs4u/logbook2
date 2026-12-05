@@ -19,6 +19,7 @@ import com.medhanta.lead.ui.theme.*
 
 @Composable
 fun ProfileScreen(vm: AppViewModel, onBack: () -> Unit, onLoggedOut: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val me = vm.me
     val initials = (me?.fullName ?: me?.username ?: "?")
         .split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
@@ -54,7 +55,7 @@ fun ProfileScreen(vm: AppViewModel, onBack: () -> Unit, onLoggedOut: () -> Unit)
 
             Spacer(Modifier.weight(1f))
             OutlinedButton(
-                onClick = { vm.logout(); onLoggedOut() },
+                onClick = { vm.logout(); com.medhanta.lead.data.Creds.clear(ctx); onLoggedOut() },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger)
             ) {

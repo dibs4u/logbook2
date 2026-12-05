@@ -29,7 +29,7 @@ fun AppNav() {
 
     NavHost(navController = nav, startDestination = "splash") {
         composable("splash") {
-            SplashScreen(onResult = { loggedIn ->
+            SplashScreen(vm, onResult = { loggedIn ->
                 nav.navigate(if (loggedIn) "list" else "login") {
                     popUpTo("splash") { inclusive = true }
                 }
@@ -75,7 +75,9 @@ fun AppNav() {
                 onBack = { nav.popBackStack() })
         }
         composable("success") {
-            SuccessScreen(onHome = { nav.navigate("list") { popUpTo("list") { inclusive = true } } })
+            SavedLogScreen(vm,
+                onViewLogbook = { eid -> nav.navigate("detail/$eid") { popUpTo("list") } },
+                onHome = { nav.navigate("list") { popUpTo("list") { inclusive = true } } })
         }
     }
 }

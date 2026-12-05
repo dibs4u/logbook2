@@ -26,10 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.medhanta.lead.AppViewModel
-import com.medhanta.lead.data.LogbookType
+import com.medhanta.lead.SavedLog
 import com.medhanta.lead.data.Repo
 import com.medhanta.lead.data.WavRecorder
-import com.medhanta.lead.net.ApiException
 import com.medhanta.lead.ui.components.*
 import com.medhanta.lead.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +47,7 @@ fun VoiceLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () ->
     val scope = rememberCoroutineScope()
     val eq = remember(id) { vm.selected?.takeIf { it.id == id } ?: vm.list.value.equipment.firstOrNull { it.id == id } }
     val options = remember(eq) { eq?.let { vm.recordableTypes(it.kind) } ?: emptyList() }
+    val sub = rememberLogSubmitter()
 
     val recorder = remember { WavRecorder() }
     var rec by remember { mutableStateOf(Rec.IDLE) }
@@ -55,16 +55,13 @@ fun VoiceLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () ->
     var text by remember { mutableStateOf("") }
     var type by remember(options) { mutableStateOf(options.firstOrNull()) }
     var typeMenu by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var showSign by remember { mutableStateOf(false) }
+    var voiceError by remember { mutableStateOf<String?>(null) }
 
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
 
-    // recording timer
     LaunchedEffect(rec) {
         if (rec == Rec.RECORDING) { seconds = 0; while (rec == Rec.RECORDING) { delay(1000); seconds++ } }
     }
@@ -73,7 +70,7 @@ fun VoiceLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () ->
         when (rec) {
             Rec.IDLE -> {
                 if (!granted) { permLauncher.launch(Manifest.permission.RECORD_AUDIO); return }
-                error = null; recorder.start(); rec = Rec.RECORDING
+                voiceError = null; recorder.start(); rec = Rec.RECORDING
             }
             Rec.RECORDING -> {
                 val wav = recorder.stop(); rec = Rec.TRANSCRIBING
@@ -81,7 +78,7 @@ fun VoiceLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () ->
                     try {
                         val t = withContext(Dispatchers.IO) { Repo.transcribe(wav) }
                         text = if (text.isBlank()) t else (text.trimEnd() + " " + t)
-                    } catch (e: Exception) { error = e.message ?: "Could not transcribe the recording." }
+                    } catch (e: Exception) { voiceError = e.message ?: "Could not transcribe the recording." }
                     rec = Rec.IDLE
                 }
             }
@@ -89,30 +86,23 @@ fun VoiceLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () ->
         }
     }
 
-    fun body(check: Boolean): JSONObject {
+    fun save() {
+        val t = type ?: return
         val now = Instant.now().toString()
-        val data = JSONObject().put("remarks", text)
-        type?.checklist?.takeIf { it.isNotEmpty() }?.let { cl ->
+        val data = JSONObject().put("remarks", text.trim())
+        t.checklist.takeIf { it.isNotEmpty() }?.let { cl ->
             val c = JSONObject(); cl.forEach { c.put(it, true) }; data.put("checklist", c)
         }
-        if (type?.key == "equipment_cleaning" || type?.key == "area_cleaning") data.put("cleaningType", "batch_to_batch")
-        return JSONObject().put("activityStart", now).put("activityEnd", now)
-            .put("logbookType", type?.key).put("data", data).apply { if (check) put("check", true) }
-    }
-
-    fun commit(proof: String) = scope.launch {
-        busy = true; error = null
-        try {
-            Repo.submitEntry(id, body(false).put("signature", JSONObject().put("proof", proof)))
-            busy = false; onDone()
-        } catch (e: Exception) { busy = false; error = e.message }
-    }
-
-    fun submit() = scope.launch {
-        error = null; busy = true
-        try { Repo.submitEntry(id, body(true)); busy = false; showSign = true }
-        catch (e: ApiException) { busy = false; error = e.message }
-        catch (e: Exception) { busy = false; error = e.message }
+        if (t.key == "equipment_cleaning" || t.key == "area_cleaning") data.put("cleaningType", "batch_to_batch")
+        val body = JSONObject().put("activityStart", now).put("activityEnd", now)
+            .put("logbookType", t.key).put("data", data)
+        sub.submit(id, body) {
+            vm.lastSaved = SavedLog(
+                equipmentId = id, code = eq?.code ?: "", name = eq?.name ?: "", location = eq?.location ?: "",
+                activity = t.label, text = text.trim(), savedAt = Instant.now(), needsVerification = t.alwaysVerified
+            )
+            onDone()
+        }
     }
 
     Scaffold(
@@ -126,17 +116,19 @@ fun VoiceLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () ->
         ) {
             Text("Record in any language, or type below.", color = Muted, textAlign = TextAlign.Center)
 
-            MicButton(state = rec, seconds = seconds) { toggleRecord() }
+            MicButton(state = rec, seconds = seconds) { if (!sub.busy) toggleRecord() }
             Text(
                 when (rec) {
                     Rec.RECORDING -> "Recording… tap to stop"
-                    Rec.TRANSCRIBING -> "Transcribing…"
+                    Rec.TRANSCRIBING -> "Converting to English…"
                     Rec.IDLE -> "Tap to record"
                 }, color = Muted
             )
+            voiceError?.let { Text(it, color = Danger, textAlign = TextAlign.Center) }
 
             if (options.size > 1) {
-                ExposedDropdownMenuBox(expanded = typeMenu, onExpandedChange = { typeMenu = it }, modifier = Modifier.fillMaxWidth()) {
+                ExposedDropdownMenuBox(expanded = typeMenu, onExpandedChange = { if (!sub.busy) typeMenu = it },
+                    modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = type?.label ?: "", onValueChange = {}, readOnly = true,
                         label = { Text("Activity") },
@@ -155,17 +147,15 @@ fun VoiceLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () ->
                 minLines = 4, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
             )
 
-            error?.let { Text(it, color = Danger, textAlign = TextAlign.Center) }
+            sub.error?.let { Text(it, color = Danger, textAlign = TextAlign.Center) }
 
-            PrimaryButton(text = "Sign and save", enabled = type != null && text.isNotBlank(), loading = busy) { submit() }
+            PrimaryButton(text = "Save log",
+                enabled = type != null && text.isNotBlank() && rec == Rec.IDLE,
+                loading = sub.busy) { save() }
+            sub.status?.let { Text(it, color = Muted) }
             Spacer(Modifier.height(8.dp))
+            SignerHost(sub)
         }
-    }
-
-    if (showSign) {
-        SignDialog(meanings = "performed",
-            onProof = { proof -> showSign = false; commit(proof) },
-            onCancel = { showSign = false })
     }
 }
 

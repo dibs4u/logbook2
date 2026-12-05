@@ -11,14 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.medhanta.lead.AppViewModel
-import com.medhanta.lead.data.LogbookType
-import com.medhanta.lead.data.Repo
-import com.medhanta.lead.net.ApiException
+import com.medhanta.lead.SavedLog
 import com.medhanta.lead.ui.components.*
 import com.medhanta.lead.ui.theme.Danger
 import com.medhanta.lead.ui.theme.Muted
 import com.medhanta.lead.ui.theme.Surface
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.time.Instant
 
@@ -26,74 +23,46 @@ import java.time.Instant
 @Composable
 fun NewLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () -> Unit) {
     val eq = remember(id) { vm.selected?.takeIf { it.id == id } ?: vm.list.value.equipment.firstOrNull { it.id == id } }
-    val scope = rememberCoroutineScope()
-
     val options = remember(eq) { eq?.let { vm.recordableTypes(it.kind) } ?: emptyList() }
-    val voiceText = remember { vm.pendingVoiceText.also { vm.pendingVoiceText = null } }
+    val sub = rememberLogSubmitter()
 
-    var type by remember {
-        mutableStateOf(
-            if (voiceText != null) options.firstOrNull { it.key == "general_log" } ?: options.firstOrNull()
-            else options.firstOrNull()
-        )
-    }
+    var type by remember(options) { mutableStateOf(options.firstOrNull()) }
     var typeMenu by remember { mutableStateOf(false) }
-
-    // form state
     val checklist = remember(type) { mutableStateMapOf<String, Boolean>().apply { type?.checklist?.forEach { put(it, false) } } }
-    var remarks by remember { mutableStateOf(voiceText ?: "") }
+    var remarks by remember { mutableStateOf("") }
     var cleaningType by remember(type) { mutableStateOf("batch_to_batch") }
     var result by remember(type) { mutableStateOf("Pass") }
     var nextDue by remember(type) { mutableStateOf("") }
     var certRef by remember(type) { mutableStateOf("") }
     var lateReason by remember { mutableStateOf("") }
-    var needLateReason by remember { mutableStateOf(false) }
 
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var showSign by remember { mutableStateOf(false) }
-
-    fun buildBody(forCheck: Boolean): JSONObject {
+    fun body(): JSONObject {
         val now = Instant.now().toString()
-        val data = JSONObject()
-        data.put("remarks", remarks)
+        val data = JSONObject().put("remarks", remarks.trim())
         if (checklist.isNotEmpty()) {
             val cl = JSONObject(); checklist.forEach { (k, v) -> cl.put(k, v) }; data.put("checklist", cl)
         }
         when (type?.key) {
             "equipment_cleaning", "area_cleaning" -> data.put("cleaningType", cleaningType)
-            "calibration" -> { data.put("result", result); if (nextDue.isNotBlank()) data.put("nextDue", nextDue); if (certRef.isNotBlank()) data.put("certificateRef", certRef) }
+            "calibration" -> {
+                data.put("result", result)
+                if (nextDue.isNotBlank()) data.put("nextDue", nextDue.trim())
+                if (certRef.isNotBlank()) data.put("certificateRef", certRef.trim())
+            }
         }
-        return JSONObject().apply {
-            put("activityStart", now)
-            put("activityEnd", now)
-            put("logbookType", type?.key)
-            put("data", data)
-            if (lateReason.isNotBlank()) put("lateReason", lateReason)
-            if (forCheck) put("check", true)
-        }
+        return JSONObject().put("activityStart", now).put("activityEnd", now)
+            .put("logbookType", type?.key).put("data", data)
+            .apply { if (lateReason.isNotBlank()) put("lateReason", lateReason.trim()) }
     }
 
-    suspend fun validateThenSign() {
-        error = null; busy = true
-        try {
-            Repo.submitEntry(id, buildBody(true))
-            busy = false; showSign = true
-        } catch (e: ApiException) {
-            busy = false
-            if (e.message?.contains("late", true) == true) { needLateReason = true; error = "This entry is backdated — add a reason." }
-            else error = e.message
-        } catch (e: Exception) { busy = false; error = e.message }
-    }
-
-    fun commit(proof: String) {
-        scope.launch {
-            busy = true; error = null
-            try {
-                val body = buildBody(false).put("signature", JSONObject().put("proof", proof))
-                Repo.submitEntry(id, body)
-                busy = false; onDone()
-            } catch (e: Exception) { busy = false; error = e.message }
+    fun save() {
+        val t = type ?: return
+        sub.submit(id, body()) {
+            vm.lastSaved = SavedLog(
+                equipmentId = id, code = eq?.code ?: "", name = eq?.name ?: "", location = eq?.location ?: "",
+                activity = t.label, text = remarks.trim(), savedAt = Instant.now(), needsVerification = t.alwaysVerified
+            )
+            onDone()
         }
     }
 
@@ -105,38 +74,31 @@ fun NewLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () -> U
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // activity picker
-            ExposedDropdownMenuBox(expanded = typeMenu, onExpandedChange = { typeMenu = it }) {
+            ExposedDropdownMenuBox(expanded = typeMenu, onExpandedChange = { if (!sub.busy) typeMenu = it }) {
                 OutlinedTextField(
-                    value = type?.label ?: "Choose activity", onValueChange = {}, readOnly = true,
+                    value = type?.label ?: "No activities available", onValueChange = {}, readOnly = true,
                     label = { Text("Activity") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeMenu) },
                     modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(12.dp)
                 )
                 ExposedDropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
-                    options.forEach { t ->
-                        DropdownMenuItem(text = { Text(t.label) }, onClick = { type = t; typeMenu = false })
-                    }
+                    options.forEach { t -> DropdownMenuItem(text = { Text(t.label) }, onClick = { type = t; typeMenu = false }) }
                 }
             }
             type?.sopRef?.let { Text("SOP $it", color = Muted) }
 
-            // cleaning type
             if (type?.key == "equipment_cleaning" || type?.key == "area_cleaning") {
-                LabeledChoice("Cleaning type",
+                Choice("Cleaning type",
                     listOf("batch_to_batch" to "Batch to batch", "product_change" to "Product changeover", "major" to "Major"),
                     cleaningType) { cleaningType = it }
             }
-            // calibration fields
             if (type?.key == "calibration") {
-                LabeledChoice("Result", listOf("Pass" to "Pass", "Fail" to "Fail"), result) { result = it }
+                Choice("Result", listOf("Pass" to "Pass", "Fail" to "Fail"), result) { result = it }
                 OutlinedTextField(nextDue, { nextDue = it }, label = { Text("Next due (YYYY-MM-DD)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
                 OutlinedTextField(certRef, { certRef = it }, label = { Text("Certificate ref") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
             }
-
-            // checklist
             if (!type?.checklist.isNullOrEmpty()) {
                 SectionCard {
                     Text("Checklist", fontWeight = FontWeight.SemiBold)
@@ -149,38 +111,25 @@ fun NewLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () -> U
                 }
             }
 
-            OutlinedTextField(
-                remarks, { remarks = it }, label = { Text("Remarks") },
-                minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
-            )
-            if (needLateReason) {
+            OutlinedTextField(remarks, { remarks = it }, label = { Text("Remarks") },
+                minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
+
+            if (sub.needsLateReason) {
                 OutlinedTextField(lateReason, { lateReason = it }, label = { Text("Reason for late entry") },
                     minLines = 2, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
             }
+            sub.error?.let { Text(it, color = Danger) }
 
-            error?.let { Text(it, color = Danger) }
-            type?.let {
-                if (it.alwaysVerified) Text("This entry will need a second-person verification in the portal.", color = Muted)
-            }
-
-            PrimaryButton(
-                text = "Sign and save",
-                enabled = type != null && remarks.isNotBlank(),
-                loading = busy
-            ) { scope.launch { validateThenSign() } }
+            PrimaryButton(text = "Save log", enabled = type != null && remarks.isNotBlank(), loading = sub.busy) { save() }
+            sub.status?.let { Text(it, color = Muted, modifier = Modifier.align(Alignment.CenterHorizontally)) }
             Spacer(Modifier.height(8.dp))
+            SignerHost(sub)
         }
-    }
-
-    if (showSign) {
-        SignDialog(meanings = "performed",
-            onProof = { proof -> showSign = false; commit(proof) },
-            onCancel = { showSign = false })
     }
 }
 
 @Composable
-private fun LabeledChoice(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+private fun Choice(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     Column {
         Text(label, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

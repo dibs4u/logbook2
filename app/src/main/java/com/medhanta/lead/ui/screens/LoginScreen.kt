@@ -24,13 +24,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.medhanta.lead.AppViewModel
+import com.medhanta.lead.data.Creds
 import com.medhanta.lead.data.Repo
+import com.medhanta.lead.ui.components.fillCredentialsJs
 import com.medhanta.lead.net.Config
 import com.medhanta.lead.ui.components.LeadMark
 import com.medhanta.lead.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /**
  * Native sign-in: just Login ID + Password. We authenticate with our API (for the
@@ -41,7 +42,8 @@ import org.json.JSONObject
 @Composable
 fun LoginScreen(vm: AppViewModel, onLoggedIn: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var user by remember { mutableStateOf("") }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var user by remember { mutableStateOf(Creds.user(ctx) ?: "") }
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -61,7 +63,7 @@ fun LoginScreen(vm: AppViewModel, onLoggedIn: () -> Unit) {
                     if (runCatching { Repo.me() != null }.getOrDefault(false)) { ok = true; break }
                 }
                 busy = false
-                if (ok) onLoggedIn()
+                if (ok) { Creds.save(ctx, user.trim(), pass); onLoggedIn() }
                 else error = "Signed in, but couldn't reach the Medhanta session. Check your connection and try again."
             } catch (e: Exception) {
                 busy = false
@@ -132,7 +134,7 @@ fun LoginScreen(vm: AppViewModel, onLoggedIn: () -> Unit) {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         var attempts = 0
-                        val js = buildFillJs(u, p)
+                        val js = fillCredentialsJs(u, p)
                         webViewClient = object : WebViewClient() {
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 if (attempts < 2) { attempts++; view?.evaluateJavascript(js, null) }
@@ -144,29 +146,4 @@ fun LoginScreen(vm: AppViewModel, onLoggedIn: () -> Unit) {
             )
         }
     }
-}
-
-/** Generic autofill: find the password field + the first non-hidden text field, fill, submit. */
-private fun buildFillJs(user: String, pass: String): String {
-    val u = JSONObject.quote(user)
-    val p = JSONObject.quote(pass)
-    return """
-        (function(){
-          var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
-          var pw = inputs.filter(function(i){return i.type==='password';})[0];
-          if(!pw) return 'no-form';
-          var login = inputs.filter(function(i){return i!==pw && i.type!=='hidden' &&
-              (i.type==='text'||i.type==='email'||i.type===''||i.type==null);})[0];
-          function setVal(el,v){ if(!el) return; var s=Object.getOwnPropertyDescriptor(
-              window.HTMLInputElement.prototype,'value').set; s.call(el,v);
-              el.dispatchEvent(new Event('input',{bubbles:true}));
-              el.dispatchEvent(new Event('change',{bubbles:true})); }
-          setVal(login, $u); setVal(pw, $p);
-          var form = pw.form;
-          var btn = (form && form.querySelector('button[type=submit],input[type=submit],button'))
-                    || document.querySelector('button[type=submit],button');
-          setTimeout(function(){ if(btn){btn.click();} else if(form){form.submit();} }, 200);
-          return 'filled';
-        })();
-    """.trimIndent()
 }
