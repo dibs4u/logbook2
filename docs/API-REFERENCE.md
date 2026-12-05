@@ -1,6 +1,6 @@
 # Medhanta LEAD Mobile — API Reference
 
-Version 1.2 · 5 Dec 2026
+Version 1.3 · 5 Dec 2026
 
 This document covers every API the Medhanta LEAD mobile app uses:
 
@@ -25,7 +25,9 @@ Reads come from the Logbook API (A) or the Medhanta backend (B). Writes always g
    - [GET /equipment/{code}](#25-get-equipmentcode)
    - [GET /qr/{token}](#26-get-qrtoken)
    - [POST /voice/transcribe](#27-post-voicetranscribe)
-   - [Error codes](#28-error-codes)
+   - [GET /activity-schema](#28-get-activity-schema)
+   - [GET /lookups](#29-get-lookups)
+   - [Error codes](#210-error-codes)
 3. [Medhanta LEAD backend (B)](#3-medhanta-lead-backend-b)
    - [Session](#31-session)
    - [Reads](#32-reads)
@@ -282,7 +284,64 @@ audio = <file: note.wav, audio/wav>
 
 ---
 
-### 2.8 Error codes
+### 2.8 GET /activity-schema
+
+Lists, for every log type, the fields the portal stores. The app reads it to send each form field under the portal's own key. It's learned from `logbook.public.logbook_settings` and `public.entries` (read-only), and cached for 10 minutes in `~/logbook_runtime/activity_schema.json`. Add `?refresh=1` to rebuild the cache.
+
+```json
+200 {
+  "ok": true, "cached": false,
+  "types": {
+    "maintenance": {
+      "settings": { "sopRef": "SOP-ENG-004", "checklist": [], "limits": {}, "...": "" },
+      "settings_version": 1,
+      "entries": 22,
+      "top": { "product": 0, "batch": 0, "ended": 20 },
+      "keys": {
+        "failureCategory": { "n": 15, "type": "string", "values": ["electrical", "mechanical"] },
+        "doneBy":          { "n": 22, "type": "number", "sample": 7 },
+        "parts":           { "n": 22, "type": "array",  "sample": [{ "name": "Belt", "qty": 1 }] }
+      }
+    }
+  }
+}
+```
+
+- `values` lists the distinct stored values of short text keys (up to 15). The app uses it for pick-lists.
+- `sample` is one stored value of an array, object, number or boolean key. The app uses it to match the shape (for example, a person as an id or a name).
+
+### 2.9 GET /lookups
+
+Returns the pick-lists for one piece of equipment, for the activity forms.
+
+```http
+GET /lookups?equipment_id=119
+Authorization: Bearer <token>
+```
+
+```json
+200 {
+  "ok": true,
+  "equipment": { "id": 119, "code": "BAL-201-01", "kind": "instrument", "sterile": true,
+                 "room_code": "RM-201", "in_use_batch": null, "...": "" },
+  "products": [{ "id": 4, "code": "PRD-004", "name": "…" }],
+  "batches":  [{ "batch": "B24001", "product_id": 4, "product_code": "PRD-004",
+                 "product_name": "…", "used_here": true }],
+  "rooms":    [{ "id": 201, "code": "RM-201", "name": "Sterile dispensing booth" }],
+  "people":   [{ "id": 7, "name": "Ramesh Yadav" }]
+}
+```
+
+| List | Source (logbook DB, read-only) |
+|---|---|
+| products | `public.products` (active) |
+| batches | Batches in `public.entries` and `public.reservations`, newest first, max 300. `used_here` marks batches used on this equipment. |
+| rooms | Active `public.equipment` rows with `kind = 'area'` |
+| people | Signers in `public.signatures` (user id and printed name) |
+
+**Errors:** `400 missing_equipment`, `401`.
+
+### 2.10 Error codes
 
 | HTTP | code | Meaning |
 |---|---|---|
@@ -290,6 +349,7 @@ audio = <file: note.wav, audio/wav>
 | 400 | `missing_fields` | `login`/`password` missing |
 | 400 | `bad_kind` | `kind` not equipment/instrument/area |
 | 400 | `missing_code` | No equipment code |
+| 400 | `missing_equipment` | `/lookups` without `equipment_id` |
 | 400 | `no_audio` / `bad_upload` | Voice file missing/invalid |
 | 401 | `no_token` | No `Authorization: Bearer` header |
 | 401 | `invalid_token` | Bad signature, wrong issuer, or expired |
