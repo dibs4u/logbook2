@@ -1,5 +1,6 @@
 package com.medhanta.lead.ui.screens
 
+import com.medhanta.lead.data.putLogText
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +39,7 @@ fun NewLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () -> U
 
     fun body(): JSONObject {
         val now = Instant.now().toString()
-        val data = JSONObject().put("remarks", remarks.trim())
+        val data = JSONObject().putLogText(remarks.trim())
         if (checklist.isNotEmpty()) {
             val cl = JSONObject(); checklist.forEach { (k, v) -> cl.put(k, v) }; data.put("checklist", cl)
         }

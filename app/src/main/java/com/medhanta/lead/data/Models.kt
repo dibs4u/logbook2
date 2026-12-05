@@ -116,7 +116,7 @@ data class Entry(
     val signed: List<String>,
     val awaitingVerification: Boolean,
 ) {
-    val remarks: String? get() = data.optStringOrNull("remarks")
+    val remarks: String? get() = TEXT_KEYS.firstNotNullOfOrNull { data.optStringOrNull(it) }
     companion object {
         fun from(o: JSONObject) = Entry(
             entryId = o.optLong("entryId"),
@@ -146,3 +146,13 @@ fun JSONObject.optStringList(k: String): List<String> {
     return (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
 }
 fun JSONArray.objs(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
+
+
+/** Free-text keys used by the portal's different log forms. The portal keeps only the
+ *  keys its form for that log type knows, so the text is sent under each of them. */
+val TEXT_KEYS = listOf("remarks", "comment", "notes", "description", "workDone")
+
+fun org.json.JSONObject.putLogText(text: String): org.json.JSONObject {
+    TEXT_KEYS.forEach { put(it, text) }
+    return this
+}

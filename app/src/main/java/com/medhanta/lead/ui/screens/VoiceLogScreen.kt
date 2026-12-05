@@ -1,5 +1,6 @@
 package com.medhanta.lead.ui.screens
 
+import com.medhanta.lead.data.putLogText
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -89,7 +90,7 @@ fun VoiceLogScreen(vm: AppViewModel, id: Long, onDone: () -> Unit, onBack: () ->
     fun save() {
         val t = type ?: return
         val now = Instant.now().toString()
-        val data = JSONObject().put("remarks", text.trim())
+        val data = JSONObject().putLogText(text.trim())
         t.checklist.takeIf { it.isNotEmpty() }?.let { cl ->
             val c = JSONObject(); cl.forEach { c.put(it, true) }; data.put("checklist", c)
         }
