@@ -1,0 +1,9 @@
+<resources>
+    <color name="brand">#F4511E</color>
+    <color name="brand_dark">#C8410A</color>
+    <color name="brand_deep">#D4140C</color>
+    <color name="amber">#F7941D</color>
+    <color name="ink">#2B2B2B</color>
+    <color name="surface">#FAF8F6</color>
+    <color name="white">#FFFFFF</color>
+</resources>
